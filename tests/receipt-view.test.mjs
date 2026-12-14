@@ -78,6 +78,21 @@ test('a receipt can pass before a stop and an absent final check', t => {
   assert.deepEqual(fixture,original);
 });
 
+test('preserve each stop explanation and condense only duplicated matched notes', t => {
+  const {all,display} = mount(t);
+  const changed = stored('changed'), matched = stored('matched');
+  for (const fixture of [changed, matched]) {
+    assert.equal(fixture.report.steps.filter(step => step.message).length, 2);
+  }
+  const notes = index => [...all('.report-step')[index].querySelectorAll('.report-message')]
+    .map(p => p.textContent);
+  display(changed);
+  assert.deepEqual(notes(1), ['Target evidence after action: changed.',changed.report.steps[1].message]);
+  assert.deepEqual(notes(3), [changed.report.steps[3].message]);
+  display(matched);
+  for (const index of [1,3]) assert.deepEqual(notes(index), ['Target evidence after action: matched.']);
+});
+
 test('a new report and a cleared result discard old rows and navigation', t => {
   const {display,find,all,metrics} = mount(t);
   display(stored('changed'));

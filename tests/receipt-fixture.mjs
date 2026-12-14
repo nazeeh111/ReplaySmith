@@ -37,7 +37,7 @@ export function stored(name) {
     workflow: {steps: steps.map(({id,action,description}) => ({id,action,description}))},
     report: {
       status:report.status, verified:report.verified, durationMs:report.durationMs,
-      steps:report.steps.map(({id,action,status,durationMs}) => ({id,action,status,durationMs}))
+      steps:report.steps
     }
   };
 }

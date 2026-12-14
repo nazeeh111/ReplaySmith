@@ -44,11 +44,30 @@ try {
     await inspect(width,'stored');
     await page.locator('#stored-receipts summary').press('Enter');
     assert(await page.locator('#stored-receipts table').isHidden());
-    await page.evaluate(data => display(data), stored('changed'));
+    const changed = stored('changed');
+    await page.evaluate(data => {
+      display(data);
+      // The report view focuses its heading when a result arrives.
+      document.getElementById('run-report-title').focus();
+    }, changed);
     await inspect(width,'stopped');
+    const messages = page.locator('.report-step .report-message');
+    assert.deepEqual(await messages.allTextContents(), [
+      'Target evidence after action: changed.', changed.report.steps[1].message, changed.report.steps[3].message
+    ]);
+    assert.ok(await messages.evaluateAll(nodes => nodes.every(el =>
+      el.clientWidth > 0 && el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)));
     const links = page.locator('.report-navigation button');
     for (const [index, step] of [4,3,5].entries()) {
-      await links.nth(index).press('Enter');
+      for (let i=0; i<=index; i++) {
+        await page.keyboard.press('Tab');
+        assert(await links.nth(i).evaluate(el => {
+          const bounds = el.getBoundingClientRect();
+          return el === document.activeElement && getComputedStyle(el).outlineStyle !== 'none'
+            && bounds.top >= 0 && bounds.bottom <= innerHeight;
+        }), 'Tab order and focus at control ' + (i+1) + ' on ' + width);
+      }
+      await page.keyboard.press('Enter');
       const row = page.locator('.report-step-heading').nth(step-1);
       assert(await row.evaluate(element => {
         const bounds = element.getBoundingClientRect();
@@ -61,11 +80,14 @@ try {
       assert(await page.locator('#run-report-title:focus').count());
     }
     const matched = stored('matched');
+    await page.evaluate(data => display(data), matched);
+    await inspect(width,'matched');
+    assert.deepEqual(await messages.allTextContents(), Array(2).fill('Target evidence after action: matched.'));
     matched.workflow.steps[1].description = 'A long display label ' + 'T'.repeat(180);
     await page.evaluate(data => display(data), matched);
     assert.equal(await page.locator('.report-missing').count(),0);
     assert(await page.locator('#report-content').evaluate(el => el.scrollWidth<=el.clientWidth));
-    console.log(width,'stored comparison, outcome summary, three focus returns, long label and axe passed');
+    console.log(width,'stored explanations, tab order, three focus returns, long label and axe passed');
   }
   assert.deepEqual(issues,[]);
 } finally {

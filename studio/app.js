@@ -313,21 +313,41 @@ async function runWorkflow() {
   }
 }
 function formatDuration(durationMs) { return durationMs >= 1000 ? `${(durationMs / 1000).toFixed(2)}s` : `${Math.round(durationMs)}ms`; }
-function renderReport(requireFirstTargetIdentity = false) {
-  const result = state.report;
-  const content = $('report-content');
-  if (!result) { content.replaceChildren(node('div', { class: 'panel-empty' }, node('span', { class: 'empty-symbol', 'aria-hidden': 'true', text: '✓' }), node('h2', { text: 'Evidence after execution.' }), node('p', { text: 'Run your workflow to see what passed, what recovered, and where ReplaySmith stopped.' }))); return; }
-  const recovered = result.steps.filter((step) => step.status === 'recovered').length;
-  const passed = result.steps.filter((step) => ['passed', 'recovered'].includes(step.status)).length;
-  const title = result.status === 'passed' ? result.verified ? 'The outcome checks passed.' : 'Steps passed. Outcome unverified.' : result.status === 'abstained' ? 'Stopped before an uncertain action.' : 'A step needs your attention.';
-  const explanation = result.status === 'passed' ? result.verified ? 'Every executed step completed and the workflow’s explicit checks succeeded.' : 'Add an outcome check to confirm that these actions achieved the intended result.' : result.status === 'abstained' ? 'Earlier actions may already have occurred. Inspect page state and review the evidence before retrying.' : 'Inspect the first failed step, update the workflow, and run it again.';
-  const firstTarget = state.workflow.steps.find(step => step.action !== 'navigate' && step.action !== 'assert');
-  const stoppedAtFirstTarget = requireFirstTargetIdentity && result.status === 'abstained' && result.steps.at(-1)?.id === firstTarget?.id;
-  const metrics = node('div', { class: 'report-metrics' }, ...[[`${passed}/${state.workflow.steps.length}`, 'Steps passed'], [String(recovered), 'Recovered'], [formatDuration(result.durationMs), 'Total time']].map(([value, label]) => node('div', { class: 'metric' }, node('strong', { text: value }), node('span', { text: label }))));
-  const list = node('ol', { class: 'report-step-list' });
-  result.steps.forEach((item, index) => {
-    const step = state.workflow.steps.find((entry) => entry.id === item.id);
-    const li = node('li', { class: 'report-step' }, node('div', { class: 'report-step-heading' }, node('span', { class: 'report-step-number', text: String(index + 1).padStart(2, '0') }), node('div', { class: 'report-step-text' }, node('strong', { text: step ? stepTitle(step) : item.id }), node('small', { text: `${item.action}${item.strategy ? ` · ${item.strategy}` : ''}` })), node('span', { class: `result-tag ${item.status}`, text: statusNames[item.status] || item.status }), node('span', { class: 'report-step-time', text: formatDuration(item.durationMs) })));
+// Keep planned positions visible when the report ends before the workflow does.
+function reportRows(steps, results) {
+  const rows = steps.map((step, index) => ({ step, number: String(index + 1).padStart(2, '0') }));
+  const planned = new Map(rows.map(row => [row.step.id, row]));
+  for (const item of results) {
+    const row = planned.get(item.id);
+    if (row && !row.item) row.item = item;
+    else rows.push({ item, number: 'Other' });
+  }
+  return rows;
+}
+
+function reportJump(text, id) {
+  return node('button', {
+    type: 'button', class: 'report-jump', text, 'aria-controls': id,
+    on: { click: () => $(id).focus() }
+  });
+}
+
+function reportStep({step, item, number}, index) {
+  const title = step ? stepTitle(step) : item.id;
+  const action = item?.action || step?.action || 'Reported step';
+  const label = item ? statusNames[item.status] || item.status : 'No result';
+  const timing = Number.isFinite(item?.durationMs) ? formatDuration(item.durationMs) : '—';
+  const status = item?.status || 'missing';
+  const heading = node('div', { class: 'report-step-heading', id: `report-row-${index}`, tabindex: -1,
+    role: 'group', 'aria-label': `${number} · ${title} · ${label}` },
+    node('span', { class: 'report-step-number', text: number }),
+    node('div', { class: 'report-step-text' },
+      node('strong', { text: title }),
+      node('small', { text: `${action === 'assert' ? 'Outcome check' : action}${item?.strategy ? ` · ${item.strategy}` : ''}` })),
+    node('span', { class: `result-tag ${status}`, text: label }),
+    node('span', { class: 'report-step-time', text: timing }));
+  const li = node('li', { class: `report-step report-${status}` }, heading);
+  if (item) {
     if (item.identityObservation) li.append(node('p', { class: 'report-message', text: `Target evidence after action: ${item.identityObservation}.` }));
     const repeatedMatchedNote = item.identityObservation === 'matched' && item.message === 'Target evidence matched after dispatch; this does not prove identity at dispatch.';
     if (item.message && !repeatedMatchedNote) li.append(node('p', { class: 'report-message', text: item.message }));
@@ -335,9 +355,65 @@ function renderReport(requireFirstTargetIdentity = false) {
       const candidates = node('div', { class: 'candidate-list' }, ...item.candidates.map((candidate, candidateIndex) => node('article', { class: 'candidate' }, node('div', { class: 'candidate-head' }, node('strong', { text: candidate.evidence.name || candidate.evidence.text || candidate.evidence.label || `Candidate ${candidateIndex + 1}` }), node('span', { class: 'candidate-score', text: `score ${Number(candidate.score).toFixed(2)}` })), node('p', { class: 'candidate-reasons', text: candidate.reasons.join(' · ') }), node('pre', { class: 'candidate-evidence', text: JSON.stringify(candidate.evidence, null, 2) }))));
       li.append(node('details', { class: 'candidate-details', open: item.status === 'abstained' }, node('summary', { text: `Inspect ${item.candidates.length} ranked ${item.candidates.length === 1 ? 'candidate' : 'candidates'}` }), candidates));
     }
-    list.append(li);
-  });
+  }
+  return li;
+}
+
+function renderReport(requireFirstTargetIdentity = false) {
+  const result = state.report;
+  const content = $('current-report');
+  $('report-empty').hidden = Boolean(result);
+  $('stored-receipts').open = !result;
+  content.hidden = !result;
+  if (!result) { content.replaceChildren(); return; }
+
+  const steps = state.workflow.steps;
+  const rows = reportRows(steps, result.steps);
+  const planned = rows.slice(0, steps.length);
+  const succeeded = row => ['passed', 'recovered'].includes(row.item?.status);
+  const checks = planned.filter(row => row.step.action === 'assert');
+  const passedChecks = checks.filter(succeeded);
+  const missing = planned.filter(row => !row.item);
+  const stop = rows.find(row => ['failed', 'abstained'].includes(row.item?.status));
+  const recovered = result.steps.filter(step => step.status === 'recovered').length;
+  const title = result.status === 'passed'
+    ? result.verified ? 'The outcome checks passed.' : 'Steps passed. Outcome unverified.'
+    : !result.steps.length ? 'No step results were reported.'
+    : result.status === 'abstained' ? 'Stopped before an uncertain action.' : 'A step needs your attention.';
+  let explanation;
+  if (result.status === 'passed') {
+    explanation = result.verified ? 'The reported outcome checks succeeded.'
+      : checks.length ? 'The report did not verify the planned outcome.'
+      : 'No outcome check was planned. Completed actions alone cannot confirm the intended result.';
+  } else {
+    explanation = 'Earlier actions may have taken effect. Review the report and check the current state before repeating any step.';
+  }
+  if (recovered) explanation += ' The steps passed tally includes recovered steps.';
+  if (missing.length) explanation += ` No result was reported for ${missing.length} planned ${missing.length === 1 ? 'step' : 'steps'}.`;
+  const firstTarget = state.workflow.steps.find(step => step.action !== 'navigate' && step.action !== 'assert');
+  const stoppedAtFirstTarget = requireFirstTargetIdentity && result.status === 'abstained' && result.steps.at(-1)?.id === firstTarget?.id;
+  const metrics = node('dl', { class: 'report-metrics' }, ...[
+    ['Steps passed', `${planned.filter(succeeded).length}/${steps.length}`],
+    checks.length ? ['Checks passed', `${passedChecks.length}/${checks.length}`] : ['Checks planned', 'None'],
+    ['Recovered', String(recovered)],
+    ['Total time', formatDuration(result.durationMs)]
+  ].map(([label, value]) => node('div', { class: 'metric' }, node('dt', { text: label }), node('dd', { text: value }))));
+
+  const entries = rows.map(reportStep);
+  const list = node('ol', { class: 'report-step-list', 'aria-label': 'Workflow results' }, entries);
   content.replaceChildren(node('div', { class: 'report-summary' }, node('div', { class: 'report-title' }, node('p', { class: 'eyebrow', text: 'EXECUTION REPORT' }), node('h2', { id: 'run-report-title', tabindex: -1, text: title }), node('p', { text: `${explanation} Pages can change between a target check and a native action. Outcome checks do not prove which target received an action.` }), stoppedAtFirstTarget ? node('p', { text: 'Check the first target and its evidence. If the workflow requires native input, return to Workflow and uncheck Require a matching first target for this run.' }) : null), metrics), list);
+  const navigation = node('nav', { class: 'report-navigation', 'aria-label': 'Review this report' });
+  for (const [row, label] of [
+    [stop, stop?.item.status === 'failed' ? 'Review failure' : 'Review stop'],
+    [passedChecks.at(-1), 'Latest passed check'],
+    [missing[0], 'First missing result']
+  ]) {
+    if (!row) continue;
+    const index = rows.indexOf(row);
+    navigation.append(reportJump(`${label} · ${row.number}`, `report-row-${index}`));
+    entries[index].append(reportJump('Back to summary', 'run-report-title'));
+  }
+  if (navigation.childElementCount) list.before(navigation);
 }
 async function startRecording(event) {
   event.preventDefault(); if (state.busy) return;

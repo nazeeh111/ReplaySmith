@@ -4,7 +4,7 @@
 
 Turn a browser demonstration or Chrome Recorder file into an editable workflow. Replay it locally in Chromium, check the outcome, and export Playwright code or an Agent Skill.
 
-[Run the local Studio](#try-the-source-preview) · [Replay the receipt case](#replay-the-receipt-case)
+[Read the stored reports](#read-the-stored-reports) · [Run the local Studio](#try-the-source-preview) · [Replay the receipt case](#replay-the-receipt-case)
 
 ## The receipt passed. Next was withheld.
 
@@ -16,6 +16,28 @@ On the owned loopback fixture, **Pause** produced **Done**. The receipt passed. 
 </picture>
 
 In the matched control, the receipt passed and Next ran. Inspect the page and report before retrying a stopped action. The phone image is cropped from an actual Studio run. Neither run measures a success rate or proves which element received the action. [Changed report](docs/presentation/changed-report.json) · [Matched report](docs/presentation/matched-report.json)
+
+## Read the stored reports
+
+In the development Studio, open **Run report** and expand **Compare two stored
+reports**. You can read the example before running anything. It stays separate
+from the current workflow and its results.
+
+| Observation | [Changed report](docs/presentation/changed-report.json) | [Matched report](docs/presentation/matched-report.json) |
+| --- | --- | --- |
+| 03 · Read the Done receipt | Passed | Passed |
+| 04 · Continue to the next action | Abstained | Passed |
+| 05 · Check the later effect | No result | Passed |
+| Outcome checks passed | 1 of 2 | 2 of 2 |
+
+The changed report records **0 ms** for the withheld step. Its fifth step
+has no entry, so there is no duration or verdict for the final check.
+
+In a current report, **Review stop** or **Review failure** takes you to the
+relevant step. **Latest passed check** shows what was confirmed. **First
+missing result** shows where the evidence runs out. Use **Back to summary**
+to return. Earlier actions may have taken effect, so check the current state
+before repeating any step.
 
 ## Replay the receipt case
 

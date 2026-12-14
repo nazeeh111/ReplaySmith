@@ -14,6 +14,28 @@ A local, dependency-free workbench served by `replaysmith studio`. The interface
 - Edit and validate complete JSON source.
 - Download workflow JSON, Playwright code, and Agent Skills ZIP containing every export file. ZIP uses uncompressed standard records and CRC32, with no additional dependency.
 
+## Reading a partial report
+
+The **Run report** tab includes a read-only comparison of the two saved
+receipt examples. The same five planned positions appear in each column.
+The [display tests](../tests/receipt-view.test.mjs) check the status cells,
+outcome totals and verdicts against the archived files. The Studio ships the
+table with its interface and makes no request for the example.
+
+The current report pairs each planned position with a reported entry by step
+ID. A missing entry has a neutral label and no duration. Recovered steps
+count toward completed steps, and checks have their own tally. The report's
+verified flag remains authoritative. Any extra entries remain visible after
+the planned rows. Summary controls move focus within the report and leave
+the workflow unchanged.
+
+The [display check](../.github/workflows/receipt-view.yml) isolates this panel
+with stored data. It checks semantic row and column headings, button focus,
+and narrow layouts. It follows the [W3C guidance on tables with two
+headers](https://www.w3.org/WAI/tutorials/tables/two-headers/), the
+[GOV.UK status tag pattern](https://design-system.service.gov.uk/components/tag/)
+and [error summary links](https://design-system.service.gov.uk/components/error-summary/).
+
 ## API contract
 
 | Endpoint | Request | Response |

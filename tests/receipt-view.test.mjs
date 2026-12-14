@@ -146,8 +146,8 @@ test('a failed check, a recovered row and a gap keep their own meaning', t => {
   assert.equal(metrics().Recovered,'1');
   assert.match(find('.report-title').textContent,/includes recovered steps/);
   assert.equal(all('.report-step .result-tag')[2].textContent,'No result');
-  assert.equal(find('.report-message').textContent,'Expected a Done receipt.');
-  assert.equal(find('.report-message').childElementCount,0);
+  assert.equal(find('.report-failed .report-message').textContent,'Expected a Done receipt.');
+  assert.equal(find('.report-failed .report-message').childElementCount,0);
   assert.match(find('.report-navigation').textContent,/Review failure · 05/);
 });
 
